@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { useAuth, Show, PricingTable, UserButton } from '@clerk/nextjs';
+import { useAuth, useSession, PricingTable, UserButton, Show } from '@clerk/nextjs';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 
 function IdeaGenerator() {
@@ -71,6 +71,17 @@ function IdeaGenerator() {
 }
 
 export default function Product() {
+    const { session, isLoaded } = useSession();
+
+    if (!isLoaded) {
+        return null;
+    }
+
+    // Safely check metadata for the plan as a primary check
+    const metadata = session?.user?.publicMetadata as Record<string, any> | undefined;
+    const hasMetadataPlan = metadata?.plan === 'pro' || 
+                           (Array.isArray(metadata?.plans) && metadata.plans.includes('pro'));
+
     return (
         <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800">
             {/* User Menu in Top Right */}
@@ -78,27 +89,31 @@ export default function Product() {
                 <UserButton />
             </div>
 
-            {/* Subscription Protection */}
-            <Show
-                when={{ plan: "user:proplan" }}
-                fallback={
-                    <div className="container mx-auto px-4 py-12">
-                        <header className="text-center mb-12">
-                            <h1 className="text-5xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent mb-4">
-                                Choose Your Plan
-                            </h1>
-                            <p className="text-gray-600 dark:text-gray-400 text-lg mb-8">
-                                Unlock unlimited AI-powered business ideas
-                            </p>
-                        </header>
-                        <div className="max-w-4xl mx-auto">
-                            <PricingTable />
-                        </div>
-                    </div>
-                }
-            >
+            {/* Subscription Protection using both metadata and Clerk's Show component */}
+            {hasMetadataPlan ? (
                 <IdeaGenerator />
-            </Show>
+            ) : (
+                <Show
+                    when={(has) => has({ plan: "user:pro" }) || has({ plan: "pro" })}
+                    fallback={
+                        <div className="container mx-auto px-4 py-12">
+                            <header className="text-center mb-12">
+                                <h1 className="text-5xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent mb-4">
+                                    Choose Your Plan
+                                </h1>
+                                <p className="text-gray-600 dark:text-gray-400 text-lg mb-8">
+                                    Unlock unlimited AI-powered business ideas
+                                </p>
+                            </header>
+                            <div className="max-w-4xl mx-auto">
+                                <PricingTable />
+                            </div>
+                        </div>
+                    }
+                >
+                    <IdeaGenerator />
+                </Show>
+            )}
         </main>
     );
 }
